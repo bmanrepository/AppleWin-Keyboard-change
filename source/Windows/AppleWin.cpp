@@ -291,8 +291,8 @@ void EnterMessageLoop()
 	{
 		if (PeekMessage(&message, NULL, 0, 0, PM_REMOVE))
 		{
-			KeyRemap_Apply(message);
-			TranslateMessage(&message);
+			if (!KeyRemap_Apply(message))
+				TranslateMessage(&message);
 			DispatchMessage(&message);
 
 			while ((g_nAppMode == MODE_RUNNING) || (g_nAppMode == MODE_STEPPING))
@@ -302,8 +302,8 @@ void EnterMessageLoop()
 					if (message.message == WM_QUIT)
 						return;
 
-					KeyRemap_Apply(message);
-					TranslateMessage(&message);
+					if (!KeyRemap_Apply(message))
+						TranslateMessage(&message);
 					DispatchMessage(&message);
 				}
 				else if (g_nAppMode == MODE_STEPPING)

@@ -87,6 +87,34 @@ static const KeyName g_keyNames[] =
 	{"F9", VK_F9}, {"F10", VK_F10}, {"F11", VK_F11}, {"F12", VK_F12},
 };
 
+// Digit/punctuation keys, and the character each gives on a US keyboard.
+// Remapping TO one of these sends the character directly, because Windows would
+// otherwise translate the key with the user's layout (eg. '[' -> 'š' on Croatian,
+// '5' -> '(' on French AZERTY), which the Apple II doesn't understand.
+struct UsChar
+{
+	BYTE vk;
+	char normal, shifted, ctrl;		// ctrl = 0: Ctrl+key gives nothing
+};
+
+static const UsChar g_usChars[] =
+{
+	{'0','0',')',0}, {'1','1','!',0}, {'2','2','@',0}, {'3','3','#',0}, {'4','4','$',0},
+	{'5','5','%',0}, {'6','6','^',0}, {'7','7','&',0}, {'8','8','*',0}, {'9','9','(',0},
+	{VK_OEM_1,';',':',0},		{VK_OEM_PLUS,'=','+',0},	{VK_OEM_COMMA,',','<',0},
+	{VK_OEM_MINUS,'-','_',0},	{VK_OEM_PERIOD,'.','>',0},	{VK_OEM_2,'/','?',0},
+	{VK_OEM_3,'`','~',0},		{VK_OEM_4,'[','{',0x1B},	{VK_OEM_5,'\\','|',0x1C},
+	{VK_OEM_6,']','}',0x1D},	{VK_OEM_7,'\'','"',0},
+};
+
+static const UsChar* FindUsChar(BYTE vk)
+{
+	for (size_t i = 0; i < sizeof(g_usChars) / sizeof(g_usChars[0]); i++)
+		if (g_usChars[i].vk == vk)
+			return &g_usChars[i];
+	return NULL;
+}
+
 static std::string Trim(const std::string& s)
 {
 	const char* ws = " \t\r\n";
@@ -110,10 +138,10 @@ static BYTE ParseKeyName(const std::string& name)
 		if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
 			return (BYTE)c;
 
-		// Other single printable char: ask the current keyboard layout
-		SHORT r = VkKeyScanA(name[0]);
-		if (r != -1)
-			return (BYTE)(r & 0xFF);
+		// Other single symbol, eg. '[' (US keyboard position, so it means the same on every layout)
+		for (size_t i = 0; i < sizeof(g_usChars) / sizeof(g_usChars[0]); i++)
+			if (g_usChars[i].normal == name[0])
+				return g_usChars[i].vk;
 		return 0;
 	}
 
@@ -226,21 +254,21 @@ static bool IsExtendedKey(BYTE vk)
 	return false;
 }
 
-void KeyRemap_Apply(MSG& msg)
+bool KeyRemap_Apply(MSG& msg)
 {
 	if (msg.message != WM_KEYDOWN && msg.message != WM_KEYUP &&
 		msg.message != WM_SYSKEYDOWN && msg.message != WM_SYSKEYUP)
-		return;
+		return false;
 
 	// Only while the emulated machine is running (not in the debugger)
 	if (g_nAppMode != MODE_RUNNING && g_nAppMode != MODE_STEPPING)
-		return;
+		return false;
 
 	if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
 		CheckForChanges();
 
 	if (!g_keyMapActive || msg.wParam > 255)
-		return;
+		return false;
 
 	BYTE vk = (BYTE)msg.wParam;
 
@@ -250,7 +278,7 @@ void KeyRemap_Apply(MSG& msg)
 
 	BYTE dst = g_keyMap[vk];
 	if (!dst)
-		return;
+		return false;
 
 	// Rewrite the virtual key, and the scan code + extended flag to match,
 	// so TranslateMessage() produces the correct WM_CHAR for the new key.
@@ -271,6 +299,23 @@ void KeyRemap_Apply(MSG& msg)
 
 	msg.wParam = newVK;
 	msg.lParam = lp;
+
+	// Digit/punctuation target: send the US character ourselves and skip TranslateMessage(),
+	// so the result doesn't depend on the keyboard layout. (The WM_KEYDOWN/UP still go
+	// through, so "any key down" keeps working.)
+	const UsChar* uc = FindUsChar(dst);
+	if (!uc)
+		return false;
+
+	if (msg.message == WM_KEYDOWN)
+	{
+		char c = (GetKeyState(VK_CONTROL) < 0) ? uc->ctrl
+			   : (GetKeyState(VK_SHIFT) < 0)   ? uc->shifted
+			   : uc->normal;
+		if (c)
+			PostMessage(msg.hwnd, WM_CHAR, (WPARAM)(BYTE)c, msg.lParam);
+	}
+	return true;
 }
 
 //===========================================================================
@@ -290,6 +335,19 @@ static std::string KeyNameFromVK(BYTE vk)
 	char buf[8];
 	sprintf_s(buf, sizeof(buf), "0x%02X", vk);
 	return buf;
+}
+
+// Name for showing a PC key to the user: punctuation keys show the character
+// printed on *their* keyboard (eg. 'Š' on Croatian) rather than the US name.
+static std::string PCKeyDisplayName(BYTE vk)
+{
+	if (FindUsChar(vk) && !(vk >= '0' && vk <= '9'))
+	{
+		UINT c = MapVirtualKeyA(vk, MAPVK_VK_TO_CHAR) & 0x7FFF;	// top bit = dead key
+		if (c >= 0x21 && c <= 0xFF)
+			return std::string(1, (char)toupper((int)c));
+	}
+	return KeyNameFromVK(vk);
 }
 
 static bool SaveKeymap(const std::map<BYTE, BYTE>& map)
@@ -397,7 +455,7 @@ static std::string BoundKeysText(BYTE appleVK)
 		if (it->second == appleVK)
 		{
 			if (!s.empty()) s += ", ";
-			s += KeyNameFromVK(it->first);
+			s += PCKeyDisplayName(it->first);
 		}
 	return s;
 }
@@ -562,12 +620,12 @@ static void OnPCKeyPressed(HWND hWnd, WPARAM wparam, LPARAM lparam)
 	if (vk == appleVK)
 	{
 		g_dlgMap.erase(vk);		// a key mapped to itself = normal behaviour
-		msg = "PC key " + KeyNameFromVK(vk) + " is back to normal.";
+		msg = "PC key " + PCKeyDisplayName(vk) + " is back to normal.";
 	}
 	else
 	{
 		g_dlgMap[vk] = appleVK;	// replaces whatever this PC key did before
-		msg = "PC key " + KeyNameFromVK(vk) + " now sends Apple " + apple + ".";
+		msg = "PC key " + PCKeyDisplayName(vk) + " now sends Apple " + apple + ".";
 	}
 
 	g_selectedKey = NULL;

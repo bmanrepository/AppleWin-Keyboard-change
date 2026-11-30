@@ -18,10 +18,12 @@
 #   Minus Equals Comma Period Slash Semicolon Quote Backquote LBracket RBracket Backslash
 #   LAlt RAlt   (= Open-Apple / Closed-Apple, also joystick buttons 0 / 1)
 #   F1..F12     (careful: F1-F12 are also AppleWin's own shortcut keys)
-#   Any single symbol, e.g.  ;  /  [
+#   Any single symbol, e.g.  ;  /  [   (always the US-keyboard symbol)
 #   Raw Windows virtual-key code, e.g. 0x41
 #
 # Shift still works as normal: if Q = 5, then Shift+Q types %.
+# Digit and symbol targets always send the US character, whatever your
+# keyboard layout (e.g. Q = [ sends [ even on a Croatian or French keyboard).
 # Shift/Ctrl themselves can't be remapped.
 
 # Examples:
