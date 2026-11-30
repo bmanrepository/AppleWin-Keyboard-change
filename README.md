@@ -1,3 +1,18 @@
+> **This is a modified version of AppleWin** (fork: [bmanrepository/AppleWin-Keyboard-change](https://github.com/bmanrepository/AppleWin-Keyboard-change)).
+> It adds user key remapping. Original project: [AppleWin/AppleWin](https://github.com/AppleWin/AppleWin).
+>
+> **Modifications (November 2026):**
+> * Added `source/Windows/KeyRemap.cpp` / `KeyRemap.h` - key remapping, plus the Key Remapping dialog with a clickable Apple IIe keyboard.
+> * Changed `source/Windows/AppleWin.cpp` - load the key map at startup and apply it before keys are translated.
+> * Changed `source/Configuration/PageInput.cpp` - "Key Remapping..." button on the Configuration > Input tab.
+> * Changed `resource/Applewin.rc`, `resource/resource.h` - new button and dialog.
+> * Changed `AppleWin-VS2022.vcxproj`, `AppleWin-VS2026.vcxproj` (+ `.filters`) - added the new files.
+> * Added `bin/keymap.txt` - sample key map; `.github/workflows/build.yml` - automatic build and Release.
+>
+> **Download:** [latest build](https://github.com/bmanrepository/AppleWin-Keyboard-change/releases/tag/latest). Bindings are saved in `keymap.txt` next to `AppleWin.exe`.
+>
+> Like the original, this version is licensed under the GNU GPL v2 (see `LICENSE`).
+
 AppleWin
 ========
 
