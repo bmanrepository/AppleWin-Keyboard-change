@@ -694,7 +694,11 @@ static LRESULT CALLBACK KeyboardWndProc(HWND hWnd, UINT message, WPARAM wparam, 
 		// While waiting for a key, take every key (Tab, Enter, Esc, arrows...) instead of the dialog
 		if (g_selectedKey)
 			return DLGC_WANTALLKEYS | DLGC_WANTARROWS | DLGC_WANTTAB | DLGC_WANTCHARS | DLGC_WANTMESSAGE;
-		return 0;
+		// Still holding the key that was just bound: don't let Enter/Esc auto-repeat press OK/Cancel
+		if (lparam && ((MSG*)lparam)->message == WM_KEYDOWN && (HIWORD(((MSG*)lparam)->lParam) & KF_REPEAT))
+			return DLGC_WANTMESSAGE;
+		// Always take characters, else the WM_CHAR following a bound 'A' triggers "Remove &All"
+		return DLGC_WANTCHARS;
 
 	case WM_KEYDOWN:
 	case WM_SYSKEYDOWN:
